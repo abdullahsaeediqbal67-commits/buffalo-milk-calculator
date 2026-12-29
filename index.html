@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ur-Latn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doodh Calculator</title>
+<style>
+:root{--g:#146c36;--bg:#eef6ee;--card:#fff;--text:#132a1b;--line:#a9c9b0;--red:#c01818;--redbg:#fde8e8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:18px/1.4 system-ui,Arial,sans-serif}
+header{background:var(--g);color:#fff;padding:16px}
+h1{margin:0;font-size:26px}
+main{max-width:520px;margin:auto;padding:12px}
+.box{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+label{display:block;font-weight:700;margin-bottom:8px}
+input{display:block;width:100%;margin-top:4px;padding:12px;font-size:22px;border:2px solid var(--line);border-radius:10px;background:#fff;color:#000}
+button{width:100%;min-height:58px;font-size:20px;font-weight:700;border:0;border-radius:12px;background:var(--g);color:#fff;cursor:pointer}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.total{background:var(--g);color:#fff;border:0}
+.total b{display:block;font-size:30px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.head h2{margin:0;font-size:23px;overflow-wrap:anywhere}
+.del{width:auto;min-height:44px;padding:0 14px;font-size:16px;background:var(--redbg);color:var(--red)}
+.result{padding:10px;border-radius:10px;background:var(--bg);color:var(--text);font-weight:700}
+.loss{background:var(--redbg);color:var(--red)}
+.warn{color:#fff;background:var(--red);padding:10px;border-radius:10px;font-weight:700;margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1>🐃 Doodh Calculator</h1><div id="date"></div></header>
+<main>
+  <div class="box total">
+    <div class="row">
+      <div>Aaj ka doodh<b id="tMilk"></b></div>
+      <div>Aaj ke paise<b id="tMoney"></b></div>
+    </div>
+    <div>Chara kharcha: <span id="tFeed"></span></div>
+    <div id="tNet" class="result"></div>
+  </div>
+
+  <div class="box">
+    <label>Doodh ka rate (1 liter, Rs)
+      <input id="rate" type="number" inputmode="decimal" min="0" placeholder="Misal: 200">
+    </label>
+  </div>
+
+  <div class="box">
+    <label>Bhains ka naam ya number
+      <input id="name" placeholder="Misal: Kaali ya 12">
+    </label>
+    <button id="add">➕ Bhains add karein</button>
+  </div>
+
+  <div id="list"></div>
+  <button id="wa">📲 WhatsApp par report bhejein</button>
+</main>
+
+<script>
+const KEY = 'doodhData';
+let data = {rate: '', buffaloes: [], days: {}};
+let canSave = true;
+try {
+  const saved = localStorage.getItem(KEY);
+  if (saved) data = Object.assign(data, JSON.parse(saved));
+} catch (e) {
+  canSave = false;
+  alert('Purana data nahi khul saka. Naya data save nahi hoga.');
+}
+
+const $ = id => document.getElementById(id);
+const num = v => Math.max(0, parseFloat(v) || 0);
+const rs = n => 'Rs ' + Math.round(n).toLocaleString('en-PK');
+const lit = n => +n.toFixed(2) + ' L';
+
+function today() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function entry(id) {
+  const day = data.days[today()] || (data.days[today()] = {});
+  return day[id] || (day[id] = {m: '', e: ''});
+}
+function save() {
+  if (!canSave) return;
+  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  catch (e) { canSave = false; alert('Data save nahi ho raha!'); }
+}
+function calc(b) {
+  const t = entry(b.id);
+  const milk = num(t.m) + num(t.e);
+  const money = milk * num(data.rate);
+  return {
+    milk, money, feed: num(b.feed), net: money - num(b.feed),
+    entered: t.m !== '' || t.e !== '',
+    low: t.m !== '' && t.e !== '' && milk < 4
+  };
+}
+const netText = n => n < 0 ? 'Nuqsan: ' + rs(-n) : 'Munafa: ' + rs(n);
+
+function update() {
+  let milk = 0, money = 0, feed = 0;
+  data.buffaloes.forEach(b => {
+    const c = calc(b);
+    milk += c.milk; money += c.money; feed += c.feed;
+    const card = $('b' + b.id);
+    const res = card.querySelector('.result');
+    if (!c.entered) res.textContent = 'Aaj ka doodh likhein';
+    else if (!num(data.rate)) res.textContent = 'Doodh: ' + lit(c.milk) + '. Rate likhein';
+    else res.textContent = 'Doodh: ' + lit(c.milk) + ' | Paise: ' + rs(c.money) + ' | ' + netText(c.net);
+    res.classList.toggle('loss', c.entered && num(data.rate) > 0 && c.net < 0);
+    card.querySelector('.warn').hidden = !c.low;
+  });
+  $('tMilk').textContent = lit(milk);
+  $('tMoney').textContent = rs(money);
+  $('tFeed').textContent = rs(feed);
+  $('tNet').textContent = netText(money - feed);
+  $('tNet').classList.toggle('loss', money - feed < 0);
+}
+
+function render() {
+  $('date').textContent = 'Tareekh: ' + today().split('-').reverse().join('-');
+  $('list').innerHTML = '';
+  data.buffaloes.forEach(b => {
+    const card = document.createElement('div');
+    card.className = 'box';
+    card.id = 'b' + b.id;
+    card.innerHTML = `
+      <div class="head"><h2></h2><button class="del">🗑 Hatayein</button></div>
+      <div class="row">
+        <label>Subah (liter)<input data-k="m" type="number" inputmode="decimal" min="0" step="0.1"></label>
+        <label>Shaam (liter)<input data-k="e" type="number" inputmode="decimal" min="0" step="0.1"></label>
+      </div>
+      <label>Aaj ka chara kharcha (Rs)<input data-k="feed" type="number" inputmode="decimal" min="0"></label>
+      <div class="result"></div>
+      <div class="warn" hidden>⚠️ Doodh kam hai, check karo</div>`;
+    card.querySelector('h2').textContent = b.name;
+    card.querySelectorAll('input').forEach(input => {
+      const k = input.dataset.k;
+      input.value = k === 'feed' ? b.feed : entry(b.id)[k];
+      input.oninput = () => {
+        if (k === 'feed') b.feed = input.value;
+        else entry(b.id)[k] = input.value;
+        save(); update();
+      };
+      if (k !== 'feed') input.onchange = () => {
+        if (calc(b).low) alert(b.name + ': Doodh kam hai, check karo');
+      };
+    });
+    card.querySelector('.del').onclick = () => {
+      if (!confirm(b.name + ' ko hatana hai?')) return;
+      data.buffaloes = data.buffaloes.filter(x => x.id !== b.id);
+      save(); render();
+    };
+    $('list').appendChild(card);
+  });
+  update();
+}
+
+$('rate').value = data.rate;
+$('rate').oninput = () => { data.rate = $('rate').value; save(); update(); };
+
+$('add').onclick = () => {
+  const name = $('name').value.trim();
+  if (!name) return alert('Pehle bhains ka naam ya number likhein');
+  data.buffaloes.push({id: Date.now(), name, feed: ''});
+  $('name').value = '';
+  save(); render();
+};
+
+$('wa').onclick = () => {
+  if (!data.buffaloes.length) return alert('Pehle bhains add karein');
+  if (!num(data.rate)) return alert('Pehle doodh ka rate likhein');
+  let milk = 0, money = 0, feed = 0, lines = '';
+  data.buffaloes.forEach(b => {
+    const c = calc(b);
+    milk += c.milk; money += c.money; feed += c.feed;
+    lines += '\n' + b.name + ': ' + (c.entered ? lit(c.milk) + ', ' + netText(c.net) : 'doodh nahi likha (chara ' + rs(c.feed) + ')') + (c.low ? ' ⚠️ Doodh kam' : '');
+  });
+  const msg = '*Doodh Report* ' + today().split('-').reverse().join('-') +
+    '\nRate: ' + rs(num(data.rate)) + ' per liter' + lines +
+    '\n\nTotal doodh: ' + lit(milk) + '\nTotal paise: ' + rs(money) +
+    '\nChara kharcha: ' + rs(feed) + '\n*' + netText(money - feed) + '*';
+  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+};
+
+// Naya din shuru ho to khali khane dikhayein
+let shownDay = today();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && today() !== shownDay) { shownDay = today(); render(); }
+});
+
+render();
+</script>
+</body>
+</html>
